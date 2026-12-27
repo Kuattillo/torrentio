@@ -270,7 +270,7 @@ impl Col {
     pub fn min_width(&self) -> f32 {
         match self {
             Col::Name => 120.0,
-            Col::Progress => 90.0,
+            Col::Progress => 72.0,
             Col::Status => 70.0,
             Col::Logos => 26.0,
             _ => 44.0,
@@ -510,6 +510,9 @@ pub struct TorrentioApp {
     pub(crate) last_hist: Instant,
     pub(crate) last_details_req: Instant,
     pub(crate) ui_dirty: bool,
+    /// Estilo de iconos y acento con los que se cargaron las texturas.
+    icon_style_loaded: crate::config::IconStyle,
+    accent_loaded: String,
     /// Icono de bandeja (None si la plataforma no lo soporta).
     tray: Option<crate::tray::Tray>,
     /// La ventana está oculta en la bandeja.
@@ -568,7 +571,14 @@ impl TorrentioApp {
     pub fn with_context(ctx: &egui::Context, cfg: Config) -> Self {
         let startup_warnings = crate::config::take_warnings();
         crate::theme::apply(ctx, &cfg.ui);
-        let icons = Icons::load(ctx);
+        let icon_style_loaded_init = cfg.ui.icon_style;
+        let accent_loaded_init = cfg.ui.accent.clone();
+        let icons = Icons::load_styled(
+            ctx,
+            cfg.ui.icon_style,
+            crate::theme::accent_color(&cfg.ui.accent),
+            Palette::from_cfg(&cfg.ui).text,
+        );
         let pal = Palette::from_cfg(&cfg.ui);
 
         let active = cfg.active.clone().or_else(|| cfg.instances.first().map(|i| i.id.clone()));
@@ -599,6 +609,8 @@ impl TorrentioApp {
             last_hist: Instant::now(),
             last_details_req: Instant::now(),
             ui_dirty: false,
+            icon_style_loaded: icon_style_loaded_init,
+            accent_loaded: accent_loaded_init,
             tray: crate::tray::Tray::new(),
             hidden: false,
             quitting: false,
@@ -1132,33 +1144,7 @@ impl TorrentioApp {
     fn sparkline(&self, ui: &Ui, rect: egui::Rect) {
         let p = self.pal;
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, CornerRadius::same(4), p.panel3.gamma_multiply(0.5));
-        if self.hist.len() < 2 {
-            return;
-        }
-        let max = self
-            .hist
-            .iter()
-            .map(|(d, u)| d.max(*u))
-            .fold(1.0_f32, f32::max);
-        for (i, channel) in [0usize, 1usize].iter().enumerate() {
-            let color = if *channel == 0 { p.info } else { p.ok };
-            let pts: Vec<egui::Pos2> = self
-                .hist
-                .iter()
-                .enumerate()
-                .map(|(k, (d, u))| {
-                    let v = if *channel == 0 { *d } else { *u };
-                    let x = rect.left() + rect.width() * (k as f32 / (self.hist.len() - 1) as f32);
-                    let y = rect.bottom() - 2.0 - (v / max) * (rect.height() - 4.0);
-                    egui::pos2(x, y)
-                })
-                .collect();
-            painter.add(egui::Shape::line(
-                pts,
-                Stroke::new(if i == 0 { 1.4 } else { 1.2 }, color),
-            ));
-        }
+        crate::bars::graph(&painter, rect, &self.hist, &p, self.cfg.ui.graph_style);
     }
 
     pub(crate) fn ui_style(&self) -> egui::Style {
@@ -1191,6 +1177,19 @@ impl TorrentioApp {
         if self.ui_dirty {
             crate::theme::apply(ctx, &self.cfg.ui);
             self.pal = Palette::from_cfg(&self.cfg.ui);
+            // El estilo de iconos se hornea en las texturas: hay que recargarlas.
+            if self.icon_style_loaded != self.cfg.ui.icon_style
+                || self.accent_loaded != self.cfg.ui.accent
+            {
+                self.icons = Icons::load_styled(
+                    ctx,
+                    self.cfg.ui.icon_style,
+                    crate::theme::accent_color(&self.cfg.ui.accent),
+                    self.pal.text,
+                );
+                self.icon_style_loaded = self.cfg.ui.icon_style;
+                self.accent_loaded = self.cfg.ui.accent.clone();
+            }
             self.ui_dirty = false;
         }
     }
@@ -1717,10 +1716,34 @@ impl TorrentioApp {
         self.resolve_widths(&cols, avail)
     }
 
-    /// Fija el ancho de una columna (solo para pruebas).
+    /// Fija el ancho de una columna (solo para pruebas). Arrastrar un separador
+    /// desactiva el autoajuste, así que aqui se imita ese efecto.
     #[doc(hidden)]
     pub fn __test_set_width(&mut self, col: Col, w: f32) {
+        self.cfg.ui.auto_fit_columns = false;
         self.cols.widths.insert(col, w);
+    }
+
+    /// Activa/desactiva el autoajuste de columnas (solo para pruebas).
+    #[doc(hidden)]
+    pub fn __test_set_auto_fit(&mut self, on: bool) {
+        self.cfg.ui.auto_fit_columns = on;
+    }
+
+    /// Cambia los estilos visuales (solo para pruebas).
+    #[doc(hidden)]
+    pub fn __test_styles(
+        &mut self,
+        icons: crate::config::IconStyle,
+        progress: crate::config::ProgressStyle,
+        speed: crate::config::SpeedBarStyle,
+        graph: crate::config::GraphStyle,
+    ) {
+        self.cfg.ui.icon_style = icons;
+        self.cfg.ui.progress_style = progress;
+        self.cfg.ui.speed_bar_style = speed;
+        self.cfg.ui.graph_style = graph;
+        self.apply_ui();
     }
 
     /// Nombres de las columnas visibles (solo para pruebas).

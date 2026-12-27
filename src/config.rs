@@ -165,6 +165,131 @@ pub enum ThemeMode {
     System,
 }
 
+/// Estilo de los iconos de la interfaz.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum IconStyle {
+    /// PNG originales, a todo color.
+    #[default]
+    Color,
+    /// Silueta monocroma teñida con el color de acento.
+    Mono,
+    /// Silueta con halo de neón.
+    Neon,
+    /// Colores suavizados (pastel).
+    Pastel,
+}
+
+impl IconStyle {
+    pub const ALL: [IconStyle; 4] = [
+        IconStyle::Color,
+        IconStyle::Mono,
+        IconStyle::Neon,
+        IconStyle::Pastel,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            IconStyle::Color => "Colorido",
+            IconStyle::Mono => "Monocromo",
+            IconStyle::Neon => "Neón",
+            IconStyle::Pastel => "Pastel",
+        }
+    }
+}
+
+/// Estilo de la barra de progreso de cada fila.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ProgressStyle {
+    /// Con relieve (brillo arriba, sombra abajo).
+    #[default]
+    Relief,
+    /// Plano, sin bordes.
+    Flat,
+    /// Segmentos separados.
+    Blocks,
+    /// Franjas diagonales.
+    Striped,
+    /// Halo luminoso.
+    Neon,
+    /// Línea fina.
+    Slim,
+}
+
+impl ProgressStyle {
+    pub const ALL: [ProgressStyle; 6] = [
+        ProgressStyle::Relief,
+        ProgressStyle::Flat,
+        ProgressStyle::Blocks,
+        ProgressStyle::Striped,
+        ProgressStyle::Neon,
+        ProgressStyle::Slim,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            ProgressStyle::Relief => "Relieve",
+            ProgressStyle::Flat => "Plano",
+            ProgressStyle::Blocks => "Bloques",
+            ProgressStyle::Striped => "Rayado",
+            ProgressStyle::Neon => "Neón",
+            ProgressStyle::Slim => "Fina",
+        }
+    }
+}
+
+/// Estilo de la minibarra de velocidad en las columnas Bajada/Subida.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum SpeedBarStyle {
+    /// Sin barra, solo la cifra.
+    #[default]
+    Off,
+    /// Relleno de fondo detrás de la cifra.
+    Fill,
+    /// Subrayado fino al pie de la celda.
+    Underline,
+    /// Barra vertical pegada al borde derecho.
+    Side,
+}
+
+impl SpeedBarStyle {
+    pub const ALL: [SpeedBarStyle; 4] = [
+        SpeedBarStyle::Off,
+        SpeedBarStyle::Fill,
+        SpeedBarStyle::Underline,
+        SpeedBarStyle::Side,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            SpeedBarStyle::Off => "Desactivada",
+            SpeedBarStyle::Fill => "Fondo",
+            SpeedBarStyle::Underline => "Subrayado",
+            SpeedBarStyle::Side => "Lateral",
+        }
+    }
+}
+
+/// Estilo del mini gráfico de velocidad de la barra de estado.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum GraphStyle {
+    #[default]
+    Line,
+    Area,
+    Bars,
+}
+
+impl GraphStyle {
+    pub const ALL: [GraphStyle; 3] = [GraphStyle::Line, GraphStyle::Area, GraphStyle::Bars];
+    pub fn label(self) -> &'static str {
+        match self {
+            GraphStyle::Line => "Líneas",
+            GraphStyle::Area => "Área",
+            GraphStyle::Bars => "Barras",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct UiCfg {
     pub theme: ThemeMode,
@@ -192,6 +317,17 @@ pub struct UiCfg {
     /// Aviso del sistema al terminar una descarga.
     #[serde(default = "default_true")]
     pub notify_on_finish: bool,
+    /// Ajustar el ancho de las columnas al tamaño de la ventana.
+    #[serde(default = "default_true")]
+    pub auto_fit_columns: bool,
+    #[serde(default)]
+    pub icon_style: IconStyle,
+    #[serde(default)]
+    pub progress_style: ProgressStyle,
+    #[serde(default)]
+    pub speed_bar_style: SpeedBarStyle,
+    #[serde(default)]
+    pub graph_style: GraphStyle,
 }
 
 fn default_details_h() -> f32 {
@@ -214,6 +350,11 @@ impl Default for UiCfg {
             close_to_tray: true,
             start_minimized: false,
             notify_on_finish: true,
+            auto_fit_columns: true,
+            icon_style: IconStyle::Color,
+            progress_style: ProgressStyle::Relief,
+            speed_bar_style: SpeedBarStyle::Off,
+            graph_style: GraphStyle::Line,
         }
     }
 }

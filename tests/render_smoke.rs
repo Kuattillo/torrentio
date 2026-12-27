@@ -412,3 +412,91 @@ fn lista_vacia_no_panico() {
     frame(&ctx, &mut a);
     assert!(frame(&ctx, &mut a) > 10);
 }
+
+#[test]
+fn autoajuste_encaja_en_el_ancho_y_nombre_domina() {
+    let ctx = Context::default();
+    let a = app(&ctx);
+    for avail in [820.0_f32, 942.0, 1200.0, 1700.0] {
+        let (w, total) = a.__test_widths(avail);
+        assert!(
+            (total - avail).abs() < 0.5,
+            "en {avail} px el contenido debería ocupar justo el ancho visible, no {total}"
+        );
+        let name = w[0];
+        let other_max = w[1..].iter().cloned().fold(0.0_f32, f32::max);
+        assert!(
+            name > other_max * 2.0,
+            "Nombre ({name}) debe ser al menos el doble que la mayor de las demás ({other_max}) \
+             con {avail} px"
+        );
+    }
+
+    // En una ventana muy estrecha no se desborda: se queda en los mínimos.
+    let (w, total) = a.__test_widths(300.0);
+    assert!(total > 300.0);
+    assert!(w.iter().all(|x| *x >= 26.0), "alguna columna por debajo de su mínimo: {w:?}");
+
+    // Con autoajuste activo, un ancho manual guardado no manda.
+    let mut a = app(&ctx);
+    a.__test_set_auto_fit(false);
+    a.__test_set_width(torrentio::app::Col::Name, 500.0);
+    let (w2, total2) = a.__test_widths(942.0);
+    assert!(total2 > 942.0, "sin autoajuste el ancho manual debe respetarse");
+    a.__test_set_auto_fit(true);
+    let (_, total3) = a.__test_widths(942.0);
+    assert!((total3 - 942.0).abs() < 0.5, "al reactivarlo debe volver a encajar");
+    let _ = w2;
+}
+
+#[test]
+fn todos_los_estilos_visuales_se_pintan() {
+    use torrentio::config::{GraphStyle, IconStyle, ProgressStyle, SpeedBarStyle};
+    let ctx = Context::default();
+    let mut a = app(&ctx);
+    a.__test_open("details");
+    frame(&ctx, &mut a);
+    for icons in IconStyle::ALL {
+        for progress in ProgressStyle::ALL {
+            for speed in SpeedBarStyle::ALL {
+                for graph in GraphStyle::ALL {
+                    a.__test_styles(icons, progress, speed, graph);
+                    let n = frame(&ctx, &mut a);
+                    assert!(
+                        n > 80,
+                        "estilo {}/{:?} no pintó la ventana ({n} formas)",
+                        icons.label(),
+                        progress.label()
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn pestana_apariencia_con_estilos_y_vista_previa_se_dibuja() {
+    let ctx = Context::default();
+    let mut a = app(&ctx);
+    a.__test_settings_tab(1);
+    let mut raw = RawInput::default();
+    raw.screen_rect =
+        Some(Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1280.0, 820.0)));
+    for _ in 0..2 {
+        let out = ctx.run_ui(raw.clone(), |ui| a.draw(ui));
+        assert!(out.shapes.len() > 150, "la pestaña Apariencia no pintó nada");
+        out.drop_without_applying_deltas();
+    }
+    // Con otro juego de estilos la vista previa tampoco debe fallar.
+    a.__test_styles(
+        torrentio::config::IconStyle::Neon,
+        torrentio::config::ProgressStyle::Blocks,
+        torrentio::config::SpeedBarStyle::Side,
+        torrentio::config::GraphStyle::Bars,
+    );
+    for _ in 0..2 {
+        let out = ctx.run_ui(raw.clone(), |ui| a.draw(ui));
+        assert!(out.shapes.len() > 150);
+        out.drop_without_applying_deltas();
+    }
+}

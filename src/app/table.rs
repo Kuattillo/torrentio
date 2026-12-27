@@ -51,8 +51,15 @@ impl TorrentioApp {
 
         let cols = self.cols.visible();
         let row_h = self.row_height();
-        let avail = ui.available_width() - 10.0;
+        let auto = self.cfg.ui.auto_fit_columns;
+        // Con autoajuste el contenido cabe siempre: sobra con restar el ancho de la
+        // barra vertical cuando va a aparecer, para que nunca salga la horizontal.
+        let need_vbar = list.len() as f32 * row_h > (ui.available_height() - 40.0).max(0.0);
+        let reserve = if auto && need_vbar { 16.0 } else { 0.0 };
+        let avail = (ui.available_width() - 2.0 - reserve).max(160.0);
         let (widths, content_w) = self.resolve_widths(&cols, avail);
+        let vmax_dl = list.iter().map(|t| t.dlspeed).max().unwrap_or(0) as f32;
+        let vmax_up = list.iter().map(|t| t.upspeed).max().unwrap_or(0) as f32;
 
         // Cabecera
         self.draw_header(ui, &cols, &widths, content_w);
@@ -74,7 +81,14 @@ impl TorrentioApp {
         let mut row_resps: Vec<(String, egui::Response)> = Vec::new();
 
         ui.spacing_mut().item_spacing.y = 0.0;
-        let scroll_out = egui::ScrollArea::both()
+        // En modo automático las columnas encajan en el ancho: no hay barra
+        // horizontal que mostrar, así que el área es solo vertical.
+        let scroll = if auto {
+            egui::ScrollArea::vertical()
+        } else {
+            egui::ScrollArea::both()
+        };
+        let scroll_out = scroll
             .auto_shrink([false, false])
             .show_rows(ui, row_h, list.len(), |ui, range| {
                 for idx in range {
@@ -87,7 +101,7 @@ impl TorrentioApp {
                         continue;
                     }
                     let selected = self.selected.contains(&t.hash);
-                    self.paint_row(ui, t, rect, selected, &cols, &widths, idx);
+                    self.paint_row(ui, t, rect, selected, &cols, &widths, idx, (vmax_dl, vmax_up));
 
                     if resp.clicked() {
                         let (ctrl, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
@@ -113,7 +127,11 @@ impl TorrentioApp {
         // La cabecera se dibuja antes que el área de scroll, así que se desplaza con
         // el offset del frame anterior: al mover la barra horizontal, las columnas y
         // los títulos siguen alineados.
-        self.table_scroll_x = scroll_out.state.clamped_offset().x;
+        self.table_scroll_x = if auto {
+            0.0
+        } else {
+            scroll_out.state.clamped_offset().x
+        };
 
         // Se dibuja fuera del bucle para no tocar `self` mientras se pinta la tabla.
         for (hash, resp) in row_resps {
@@ -180,6 +198,9 @@ impl TorrentioApp {
     /// * El contenido nunca se fuerza a ocupar el ancho visible: si las columnas
     ///   suman menos, no hay barra horizontal; si suman más, aparece (y es correcto).
     pub(crate) fn resolve_widths(&self, cols: &[Col], avail: f32) -> (Vec<f32>, f32) {
+        if self.cfg.ui.auto_fit_columns {
+            return self.auto_widths(cols, avail);
+        }
         let name_auto = !self.cols.widths.contains_key(&Col::Name);
         let mut fixed = 0.0;
         for c in cols {
@@ -200,6 +221,34 @@ impl TorrentioApp {
             total += w;
         }
         (widths, total.max(avail))
+    }
+
+    /// Reparto proporcional al ancho de la ventana: cada columna recibe su mínimo
+    /// y el espacio sobrante se reparte por pesos, con **Nombre** pesando mucho
+    /// más (4×) que el resto para que siempre sea la columna dominante y quepa el
+    /// nombre completo del torrent. La suma es exactamente `avail`, de modo que
+    /// no aparece barra horizontal.
+    pub(crate) fn auto_widths(&self, cols: &[Col], avail: f32) -> (Vec<f32>, f32) {
+        let flex = |c: Col| -> f32 {
+            match c {
+                Col::Name => 9.0,
+                Col::Progress => 1.5,
+                Col::Status => 0.8,
+                _ => 0.7,
+            }
+        };
+        let mins: f32 = cols.iter().map(|c| c.min_width()).sum();
+        let widths: Vec<f32> = if avail <= mins {
+            cols.iter().map(|c| c.min_width()).collect()
+        } else {
+            let extra = avail - mins;
+            let flex_sum: f32 = cols.iter().map(|c| flex(*c)).sum::<f32>().max(1.0);
+            cols.iter()
+                .map(|c| c.min_width() + extra * flex(*c) / flex_sum)
+                .collect()
+        };
+        let total: f32 = widths.iter().sum();
+        (widths, total)
     }
 
     fn draw_header(&mut self, ui: &mut Ui, cols: &[Col], widths: &[f32], avail: f32) {
@@ -296,6 +345,18 @@ impl TorrentioApp {
                 let base = cell.width();
                 let entry = self.cols.widths.entry(*col).or_insert(base);
                 *entry = (*entry + dx).clamp(col.min_width(), 900.0);
+                if self.cfg.ui.auto_fit_columns && dx != 0.0 {
+                    // El ancho manual y el automático se excluyen: avisamos para
+                    // que no parezca que el arrastre «no se guarda».
+                    self.cfg.ui.auto_fit_columns = false;
+                    let _ = self.save_cfg();
+                    self.toast(
+                        "Ancho manual activado: el autoajuste queda desactivado \
+                         (Ajustes → Apariencia para volver a activarlo)"
+                            .to_string(),
+                        false,
+                    );
+                }
                 self.save_columns();
             }
             if sep.dragged() || sep.hovered() {
@@ -488,6 +549,7 @@ impl TorrentioApp {
         cols: &[Col],
         widths: &[f32],
         idx: usize,
+        vmax: (f32, f32),
     ) {
         let p = self.pal;
         let painter = ui.painter_at(rect);
@@ -583,63 +645,23 @@ impl TorrentioApp {
                 }
                 Col::Progress => {
                     let bar = Rect::from_center_size(inner.center(), egui::vec2(inner.width(), 16.0));
-                    painter.rect_filled(bar, CornerRadius::same(5), p.track);
-                    painter.rect_stroke(
-                        bar,
-                        CornerRadius::same(5),
-                        Stroke::new(1.0, p.border.gamma_multiply(0.7)),
-                        egui::StrokeKind::Inside,
-                    );
                     let frac = t.progress.clamp(0.0, 1.0) as f32;
                     let base = if t.state.is_error() {
                         p.danger
                     } else {
                         fmt::progress_color(t.progress)
                     };
-                    if frac > 0.0 {
-                        let fill = Rect::from_min_size(
-                            bar.min,
-                            egui::vec2((bar.width() * frac).max(4.0), bar.height()),
-                        );
-                        painter.rect_filled(fill, CornerRadius::same(5), base);
-                        // Brillo superior y sombra inferior: efecto de relieve.
-                        if fill.width() > 6.0 {
-                            let gloss = Rect::from_min_max(
-                                egui::pos2(fill.left() + 1.5, fill.top() + 1.0),
-                                egui::pos2(fill.right() - 1.5, fill.top() + fill.height() * 0.45),
-                            );
-                            painter.rect_filled(
-                                gloss,
-                                CornerRadius::same(4),
-                                Color32::from_white_alpha(56),
-                            );
-                            let bottom = Rect::from_min_max(
-                                egui::pos2(fill.left() + 1.5, fill.bottom() - 3.0),
-                                egui::pos2(fill.right() - 1.5, fill.bottom() - 1.0),
-                            );
-                            painter.rect_filled(
-                                bottom,
-                                CornerRadius::same(2),
-                                Color32::from_black_alpha(46),
-                            );
-                        }
-                    }
-                    if t.state.is_checking() {
-                        let time = ui.input(|i| i.time) as f32;
-                        let offset = (time * 18.0) % 14.0;
-                        let mut sx = bar.left() - 14.0 + offset;
-                        while sx < bar.right() {
-                            let x0 = sx.max(bar.left());
-                            let x1 = (sx + 3.0).min(bar.right());
-                            if x1 > x0 && sx < bar.left() + bar.width() * frac {
-                                painter.line_segment(
-                                    [egui::pos2(x0, bar.bottom()), egui::pos2(x1, bar.top())],
-                                    Stroke::new(2.0, Color32::from_white_alpha(34)),
-                                );
-                            }
-                            sx += 14.0;
-                        }
-                    }
+                    let time = ui.input(|i| i.time) as f32;
+                    crate::bars::progress(
+                        &painter,
+                        bar,
+                        frac,
+                        base,
+                        &p,
+                        self.cfg.ui.progress_style,
+                        t.state.is_checking(),
+                        time,
+                    );
                     // Porcentaje legible sobre cualquier fondo.
                     let label = fmt::pct(t.progress);
                     let tfont = FontId::new(
@@ -647,9 +669,10 @@ impl TorrentioApp {
                         FontFamily::Name("bold".into()),
                     );
                     let galley = painter.layout_no_wrap(label, tfont, Color32::WHITE);
-                    let covered = bar.width() * frac > galley.size().x + 18.0;
+                    let covered = bar.width() * frac > galley.size().x + 18.0
+                        && !matches!(self.cfg.ui.progress_style, crate::config::ProgressStyle::Slim);
                     if covered {
-                        painter.galley(
+                        painter.with_clip_rect(bar).galley(
                             egui::pos2(
                                 bar.center().x - galley.size().x / 2.0,
                                 bar.center().y - galley.size().y / 2.0,
@@ -705,12 +728,23 @@ impl TorrentioApp {
                     painter.galley(pos, galley, p.text);
                 }
                 Col::Down | Col::Up => {
-                    let (v, col) = if *col == Col::Down {
-                        (t.dlspeed, p.info)
+                    let (v, col, vmax) = if *col == Col::Down {
+                        (t.dlspeed, p.info, vmax.0)
                     } else {
-                        (t.upspeed, p.ok)
+                        (t.upspeed, p.ok, vmax.1)
                     };
                     let color = if v > 0 { col } else { p.muted };
+                    if v > 0 && vmax > 0.0 {
+                        let frac = v as f32 / vmax;
+                        crate::bars::speed_bar(
+                            &painter,
+                            cell,
+                            frac,
+                            color,
+                            &p,
+                            self.cfg.ui.speed_bar_style,
+                        );
+                    }
                     painter.text(
                         egui::pos2(cell.right() - 8.0, cell.center().y),
                         Align2::RIGHT_CENTER,

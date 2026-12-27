@@ -4,6 +4,7 @@ pub mod api;
 pub mod backends;
 pub mod assoc;
 pub mod app;
+pub mod bars;
 pub mod config;
 pub mod flags;
 pub mod format;

@@ -1,6 +1,7 @@
 //! Ventanas y diálogos: añadir torrent, ajustes, límites y confirmaciones.
 
 use super::*;
+use egui::{Align2, FontFamily, FontId, Rect};
 use egui::{Color32, CornerRadius, RichText, Stroke};
 
 #[derive(Default)]
@@ -1131,6 +1132,104 @@ impl TorrentioApp {
         });
 
         ui.add_space(10.0);
+        ui.label(RichText::new("Columnas").strong());
+        ui.horizontal(|ui| {
+            let mut auto = self.cfg.ui.auto_fit_columns;
+            if ui
+                .checkbox(
+                    &mut auto,
+                    "Autoajustar las columnas al tamaño de la ventana",
+                )
+                .on_hover_text(
+                    "Reparte el ancho disponible en cada momento: Nombre recibe el mayor \
+                     espacio y nunca aparece barra de desplazamiento horizontal. Al arrastrar \
+                     un separador se desactiva para no pelearse con tu ancho manual.",
+                )
+                .changed()
+            {
+                self.cfg.ui.auto_fit_columns = auto;
+                changed = true;
+            }
+            if ui.button("Restablecer anchos").clicked() {
+                self.cols.widths.clear();
+                self.cfg.ui.auto_fit_columns = true;
+                self.save_columns();
+                changed = true;
+            }
+        });
+
+        ui.add_space(10.0);
+        ui.label(RichText::new("Estilos visuales").strong());
+        ui.horizontal(|ui| {
+            ui.label("Iconos");
+            egui::ComboBox::from_id_salt("iconstyle")
+                .width(130.0)
+                .selected_text(self.cfg.ui.icon_style.label())
+                .show_ui(ui, |ui| {
+                    for st in crate::config::IconStyle::ALL {
+                        if ui
+                            .selectable_label(self.cfg.ui.icon_style == st, st.label())
+                            .clicked()
+                        {
+                            self.cfg.ui.icon_style = st;
+                            changed = true;
+                        }
+                    }
+                });
+            ui.label("Barra de progreso");
+            egui::ComboBox::from_id_salt("progstyle")
+                .width(130.0)
+                .selected_text(self.cfg.ui.progress_style.label())
+                .show_ui(ui, |ui| {
+                    for st in crate::config::ProgressStyle::ALL {
+                        if ui
+                            .selectable_label(self.cfg.ui.progress_style == st, st.label())
+                            .clicked()
+                        {
+                            self.cfg.ui.progress_style = st;
+                            changed = true;
+                        }
+                    }
+                });
+        });
+        ui.horizontal(|ui| {
+            ui.label("Minibarra de velocidad");
+            egui::ComboBox::from_id_salt("speedbarstyle")
+                .width(130.0)
+                .selected_text(self.cfg.ui.speed_bar_style.label())
+                .show_ui(ui, |ui| {
+                    for st in crate::config::SpeedBarStyle::ALL {
+                        if ui
+                            .selectable_label(self.cfg.ui.speed_bar_style == st, st.label())
+                            .clicked()
+                        {
+                            self.cfg.ui.speed_bar_style = st;
+                            changed = true;
+                        }
+                    }
+                });
+            ui.label("Mini gráfico");
+            egui::ComboBox::from_id_salt("graphstyle")
+                .width(130.0)
+                .selected_text(self.cfg.ui.graph_style.label())
+                .show_ui(ui, |ui| {
+                    for st in crate::config::GraphStyle::ALL {
+                        if ui
+                            .selectable_label(self.cfg.ui.graph_style == st, st.label())
+                            .clicked()
+                        {
+                            self.cfg.ui.graph_style = st;
+                            changed = true;
+                        }
+                    }
+                });
+        });
+
+        // Vista previa con los estilos elegidos.
+        ui.add_space(6.0);
+        self.style_preview(ui);
+
+        ui.add_space(10.0);
         ui.label(RichText::new("Densidad").strong());
         ui.horizontal(|ui| {
             let mut compact = self.cfg.ui.compact;
@@ -1214,6 +1313,78 @@ impl TorrentioApp {
             let _ = self.save_cfg();
             self.apply_ui();
         }
+    }
+
+    /// Muestra una fila de ejemplo con la barra de progreso, la minibarra de
+    /// velocidad y el mini gráfico en el estilo seleccionado.
+    fn style_preview(&self, ui: &mut Ui) {
+        let p = self.pal;
+        let w = ui.available_width().min(520.0);
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 30.0), Sense::hover());
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, CornerRadius::same(5), p.panel2);
+        painter.rect_stroke(
+            rect,
+            CornerRadius::same(5),
+            Stroke::new(1.0, p.border),
+            egui::StrokeKind::Inside,
+        );
+        let pad = 8.0;
+        // Barra de progreso de ejemplo (62 %).
+        let bar_w = (w * 0.34).clamp(90.0, 190.0);
+        let bar = Rect::from_min_size(
+            egui::pos2(rect.left() + pad, rect.top() + 7.0),
+            egui::vec2(bar_w, 16.0),
+        );
+        let time = ui.input(|i| i.time) as f32;
+        crate::bars::progress(
+            &painter,
+            bar,
+            0.62,
+            crate::format::progress_color(0.62),
+            &p,
+            self.cfg.ui.progress_style,
+            false,
+            time,
+        );
+        // Dos celdas de velocidad con la minibarra.
+        let cell_w = (w * 0.13).clamp(52.0, 90.0);
+        for (i, (v, frac, color)) in [
+            (crate::format::speed(4_500_000), 0.7_f32, p.info),
+            (crate::format::speed(950_000), 0.25_f32, p.ok),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let cell = Rect::from_min_size(
+                egui::pos2(bar.right() + 10.0 + i as f32 * (cell_w + 6.0), rect.top() + 2.0),
+                egui::vec2(cell_w, rect.height() - 4.0),
+            );
+            crate::bars::speed_bar(&painter, cell, frac, color, &p, self.cfg.ui.speed_bar_style);
+            painter.text(
+                egui::pos2(cell.right() - 6.0, cell.center().y),
+                Align2::RIGHT_CENTER,
+                v,
+                FontId::new(
+                    self.cfg.ui.font_size,
+                    FontFamily::Name("ui".into()),
+                ),
+                color,
+            );
+        }
+        // Mini gráfico de ejemplo.
+        let g = Rect::from_min_max(
+            egui::pos2(rect.right() - 110.0, rect.top() + 5.0),
+            egui::pos2(rect.right() - pad, rect.bottom() - 5.0),
+        );
+        let hist: Vec<(f32, f32)> = (0..24)
+            .map(|i| {
+                let a = (i as f32 * 0.55).sin().abs() * 0.8 + 0.15;
+                let b = (i as f32 * 0.31 + 1.0).sin().abs() * 0.4 + 0.05;
+                (a * 1_000_000.0, b * 1_000_000.0)
+            })
+            .collect();
+        crate::bars::graph(&painter, g, &hist, &p, self.cfg.ui.graph_style);
     }
 
     // ------------------------------------------------------------ eliminar
