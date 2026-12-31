@@ -37,8 +37,19 @@ fn main() -> eframe::Result<()> {
         viewport = viewport.with_icon(std::sync::Arc::new(icon));
     }
 
+    // Renderizador: **wgpu** (Vulkan / DirectX 12) por defecto. Con OpenGL (glow)
+    // la ventana salía en blanco de forma intermitente en Windows 11 con NVIDIA
+    // (RTX 5060 Ti, driver 621.47, con iGPU AMD presente): la interfaz se dibujaba
+    // pero la superficie no se presentaba. `TORRENTIO_GLOW=1` vuelve a OpenGL.
+    let renderer = if std::env::var_os("TORRENTIO_GLOW").is_some() {
+        eframe::Renderer::Glow
+    } else {
+        eframe::Renderer::Wgpu
+    };
+    torrentio::dbg::mark(&format!("main: renderizador {renderer:?}"));
     let options = eframe::NativeOptions {
         viewport,
+        renderer,
         ..Default::default()
     };
 

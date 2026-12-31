@@ -1,4 +1,4 @@
-# Torrentio · v0.7.1
+# Torrentio · v0.7.2
 
 Cliente de escritorio para la WebUI de **qBittorrent**, escrito en Rust con egui.
 Un solo `.exe` de Windows, sin WebView2 ni navegador incrustado.
@@ -153,7 +153,8 @@ MIT.
 
 - La app escribe `arranque.log` en su carpeta de datos (junto a `config.json`) con
   los hitos de inicio; si algo va lento o falla al abrir, ese archivo dice dónde.
-- Si la ventana sale en blanco en algún equipo, arráncala con la variable de
-  entorno `TORRENTIO_NO_TRAY=1`: el icono de bandeja se crea en su propio hilo,
-  pero esa variable sirve para aislar el problema.
+- La app usa **wgpu** (Vulkan / DirectX 12) para dibujar. Con OpenGL (glow) la
+  ventana salía en blanco de forma intermitente en Windows 11 con GPU NVIDIA.
+  `TORRENTIO_GLOW=1` fuerza OpenGL; `TORRENTIO_NO_TRAY=1` prescinde del icono de
+  bandeja. En `arranque.log` queda anotado el renderizador y la GPU en uso.
 - Un `config.json` con BOM (lo añaden algunos editores) ya no se da por roto.

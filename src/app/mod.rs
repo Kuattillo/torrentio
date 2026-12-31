@@ -1225,6 +1225,7 @@ impl eframe::App for TorrentioApp {
         self.handle_close(&ctx);
         if !self.started {
             self.started = true;
+            self.log_graphics(_frame);
             if self.cfg.ui.start_minimized && self.tray.is_some() {
                 self.hidden = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
@@ -1246,6 +1247,33 @@ impl eframe::App for TorrentioApp {
 }
 
 impl TorrentioApp {
+    /// Anota en la traza qué tarjeta y qué versión de OpenGL/DirectX usa la app.
+    fn log_graphics(&self, frame: &eframe::Frame) {
+        if let Some(gl) = frame.gl() {
+            use eframe::glow::HasContext;
+            unsafe {
+                let get = |name: u32| -> String {
+                    gl.get_parameter_string(name).replace(['\n', '\r'], " ")
+                };
+                let info = format!(
+                    "gl: vendor='{}' renderer='{}' version='{}'",
+                    get(eframe::glow::VENDOR),
+                    get(eframe::glow::RENDERER),
+                    get(eframe::glow::VERSION)
+                );
+                crate::dbg::mark(&info);
+            }
+        }
+        if let Some(rs) = frame.wgpu_render_state() {
+            let i = rs.adapter.get_info();
+            crate::dbg::mark(&format!(
+                "wgpu: {:?} '{}' backend {:?} tipo {:?}",
+                i.vendor, i.name, i.backend, i.device_type
+            ));
+        }
+    }
+
+
     /// Avisa cuando una descarga llega al 100 %. La primera foto solo rellena el
     /// conjunto de «ya completados» para no disparar avisos de lo que ya estaba.
     fn detect_completions(&mut self) {

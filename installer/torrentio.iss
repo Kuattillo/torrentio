@@ -3,7 +3,7 @@
 ; Genera installer\Output\Torrentio-Setup-0.1.0.exe
 
 #define AppName "Torrentio"
-#define AppVersion "0.7.1"
+#define AppVersion "0.7.2"
 #define AppPublisher "Carlos"
 #define AppExe "Torrentio.exe"
 

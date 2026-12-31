@@ -1,13 +1,13 @@
 [package]
 name = "torrentio"
-version = "0.7.1"
+version = "0.7.2"
 edition = "2024"
 description = "Cliente de escritorio para qBittorrent WebUI"
 authors = ["Carlos"]
 license = "MIT"
 
 [dependencies]
-eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "wayland", "x11"] }
+eframe = { version = "0.38", default-features = false, features = ["glow", "wgpu", "default_fonts", "wayland", "x11"] }
 egui = "0.38"
 image = { version = "0.25", default-features = false, features = ["png"] }
 serde = { version = "1", features = ["derive"] }
