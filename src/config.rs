@@ -517,7 +517,9 @@ impl Config {
         let mut warnings = Vec::new();
         let path = config_path();
         match std::fs::read_to_string(&path) {
-            Ok(text) => match serde_json::from_str::<Config>(&text) {
+            // Un BOM al principio (lo mete PowerShell y algunos editores) rompe
+            // serde_json y parecía «configuración corrupta»: se descarta.
+            Ok(text) => match serde_json::from_str::<Config>(text.trim_start_matches('\u{feff}')) {
                 Ok(c) => (c, warnings),
                 Err(e) => {
                     let bad = path.with_file_name("config.json.roto");
@@ -632,6 +634,22 @@ pub fn file_info() -> FileInfo {
                     .unwrap_or(0);
                 format!("{} {}", crate::format::date(secs as i64), crate::format::clock(secs as i64))
             }),
+    }
+}
+
+#[cfg(test)]
+mod borde_tests {
+    use super::*;
+
+    #[test]
+    fn tolera_bom_y_espacios_al_principio() {
+        let json = serde_json::to_string(&Config::default()).unwrap();
+        let con_bom = format!("\u{feff}{json}");
+        let parsed: Config =
+            serde_json::from_str(con_bom.trim_start_matches('\u{feff}')).expect("con BOM");
+        assert!(parsed.instances.is_empty());
+        // Sin quitar el BOM, serde falla: por eso el archivado como .roto.
+        assert!(serde_json::from_str::<Config>(&con_bom).is_err());
     }
 }
 

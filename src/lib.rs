@@ -6,6 +6,7 @@ pub mod assoc;
 pub mod app;
 pub mod bars;
 pub mod config;
+pub mod dbg;
 pub mod flags;
 pub mod format;
 pub mod icons;

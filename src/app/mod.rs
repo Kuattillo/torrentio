@@ -570,7 +570,9 @@ impl TorrentioApp {
     /// Construye la aplicación sobre un contexto de egui (útil también sin ventana).
     pub fn with_context(ctx: &egui::Context, cfg: Config) -> Self {
         let startup_warnings = crate::config::take_warnings();
+        crate::dbg::mark("app: aplicando tema");
         crate::theme::apply(ctx, &cfg.ui);
+        crate::dbg::mark("app: cargando iconos");
         let icon_style_loaded_init = cfg.ui.icon_style;
         let accent_loaded_init = cfg.ui.accent.clone();
         let icons = Icons::load_styled(
@@ -579,6 +581,7 @@ impl TorrentioApp {
             crate::theme::accent_color(&cfg.ui.accent),
             Palette::from_cfg(&cfg.ui).text,
         );
+        crate::dbg::mark("app: iconos cargados");
         let pal = Palette::from_cfg(&cfg.ui);
 
         let active = cfg.active.clone().or_else(|| cfg.instances.first().map(|i| i.id.clone()));
@@ -587,6 +590,20 @@ impl TorrentioApp {
             .and_then(|id| cfg.instance(id))
             .map(|i| Columns::from_cfg(&i.columns, &i.hidden_columns, &i.widths))
             .unwrap_or_default();
+
+        crate::dbg::mark("app: creando bandeja");
+        // TORRENTIO_NO_TRAY=1 prescinde de la bandeja (apoyo para diagnosticar
+        // problemas de pintado en equipos concretos).
+        let tray = if std::env::var_os("TORRENTIO_NO_TRAY").is_some() {
+            None
+        } else {
+            crate::tray::Tray::new()
+        };
+        crate::dbg::mark(if tray.is_some() {
+            "app: bandeja lista"
+        } else {
+            "app: bandeja NO disponible"
+        });
 
         let mut app = Self {
             cfg,
@@ -611,7 +628,7 @@ impl TorrentioApp {
             ui_dirty: false,
             icon_style_loaded: icon_style_loaded_init,
             accent_loaded: accent_loaded_init,
-            tray: crate::tray::Tray::new(),
+            tray,
             hidden: false,
             quitting: false,
             wizard: None,
@@ -645,7 +662,12 @@ impl TorrentioApp {
         for w in startup_warnings {
             app.toast(w, true);
         }
+        crate::dbg::mark("app: arrancando workers");
         app.sync_workers();
+        crate::dbg::mark(&format!(
+            "app: listo ({} worker(s)) — fin de with_context",
+            app.workers.len()
+        ));
         app
     }
 
@@ -1197,6 +1219,7 @@ impl TorrentioApp {
 
 impl eframe::App for TorrentioApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        crate::dbg::mark_once("ui", "frame: primer ui()");
         let ctx = ui.ctx().clone();
         self.pump_tray(&ctx);
         self.handle_close(&ctx);
@@ -1214,6 +1237,7 @@ impl eframe::App for TorrentioApp {
             ctx.request_repaint_after(std::time::Duration::from_millis(300));
         }
         self.draw(ui);
+        crate::dbg::mark_once("ui-end", "frame: primer ui() completado");
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
