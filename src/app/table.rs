@@ -73,6 +73,28 @@ impl TorrentioApp {
             return;
         }
 
+        // ---- caja de selección (rubber band) ----
+        // Se inicia al pulsar el botón izquierdo dentro del listado y se arrastra;
+        // si el puntero suelta sin moverse, es un clic normal de fila.
+        let (pressed, pointer_pos) = ui.input(|i| (i.pointer.primary_pressed(), i.pointer.interact_pos()));
+        if self.band.is_none() && pressed {
+            if let Some(p) = pointer_pos {
+                if self.list_rect.contains(p) {
+                    self.band = Some((p, p));
+                }
+            }
+        }
+        let mut band_rect: Option<Rect> = None;
+        if let Some((start, _)) = self.band {
+            let cur = ui.input(|i| i.pointer.latest_pos()).unwrap_or(start);
+            self.band = Some((start, cur));
+            let r = Rect::from_two_pos(start, cur);
+            if r.width() > 4.0 || r.height() > 4.0 {
+                band_rect = Some(r);
+            }
+        }
+        let mut band_hits: Vec<String> = Vec::new();
+
         let mut clicked: Option<(String, bool, bool)> = None;
         let mut dbl: Option<String> = None;
         // El menú contextual de egui debe recibir la respuesta CADA frame mientras
@@ -100,7 +122,11 @@ impl TorrentioApp {
                     if !ui.is_rect_visible(rect) {
                         continue;
                     }
-                    let selected = self.selected.contains(&t.hash);
+                    let in_band = matches!(band_rect, Some(b) if b.intersects(rect));
+                    if in_band {
+                        band_hits.push(t.hash.clone());
+                    }
+                    let selected = self.selected.contains(&t.hash) || in_band;
                     self.paint_row(ui, t, rect, selected, &cols, &widths, idx, (vmax_dl, vmax_up));
 
                     if resp.clicked() {
@@ -133,9 +159,48 @@ impl TorrentioApp {
             scroll_out.state.clamped_offset().x
         };
 
+        self.list_rect = scroll_out.inner_rect;
+
+        // Fin de la caja: si se ha arrastrado de verdad, esos torrents quedan
+        // seleccionados; si solo fue un clic, se descarta (manda la fila).
+        let primary_down = ui.input(|i| i.pointer.primary_down());
+        if let Some((start, cur)) = self.band {
+            if !primary_down {
+                let dragged = (cur - start).length() > 4.0;
+                if dragged {
+                    self.selected.clear();
+                    for h in &band_hits {
+                        self.selected.insert(h.clone());
+                    }
+                    if self.details_open {
+                        self.details_for = self.selected.iter().next().cloned();
+                    }
+                    self.last_clicked = self.selected.iter().next().cloned();
+                } else if clicked.is_none() && !self.selected.is_empty() {
+                    // Clic suelto en zona vacía del listado: anula la selección.
+                    self.selected.clear();
+                }
+                self.band = None;
+            }
+        }
+
         // Se dibuja fuera del bucle para no tocar `self` mientras se pinta la tabla.
         for (hash, resp) in row_resps {
             resp.context_menu(|ui| self.row_menu_items(ui, &hash));
+        }
+
+        if let Some(b) = band_rect {
+            let painter = ui.ctx().layer_painter(egui::LayerId::new(
+                egui::Order::Foreground,
+                egui::Id::unique("banda-seleccion"),
+            ));
+            painter.rect_filled(b, CornerRadius::same(2), p.accent.gamma_multiply(0.18));
+            painter.rect_stroke(
+                b,
+                CornerRadius::same(2),
+                Stroke::new(1.0, p.accent),
+                egui::StrokeKind::Inside,
+            );
         }
 
         if let Some((hash, ctrl, shift)) = clicked {

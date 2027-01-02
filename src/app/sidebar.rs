@@ -34,7 +34,10 @@ impl TorrentioApp {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 // ---------- estado
-                section_header(ui, &p, "Estado", self.cfg.ui.font_size - 2.0);
+                let mut open0 = self.sidebar_open[0];
+                section_header(ui, &p, "Estado", self.cfg.ui.font_size - 2.0, &mut open0);
+                self.sidebar_open[0] = open0;
+                if open0 {
                 for f in StatusFilter::ALL {
                     let count = torrents.iter().filter(|t| f.matches(t)).count();
                     let sel = self.filters.status == f;
@@ -51,6 +54,7 @@ impl TorrentioApp {
                     if resp.clicked() {
                         self.filters.status = if sel { StatusFilter::All } else { f };
                     }
+                }
                 }
 
                 ui.add_space(8.0);
@@ -69,7 +73,10 @@ impl TorrentioApp {
                 }
                 cats.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
 
-                section_header(ui, &p, "Categorías", self.cfg.ui.font_size - 2.0);
+                let mut open1 = self.sidebar_open[1];
+                section_header(ui, &p, "Categorías", self.cfg.ui.font_size - 2.0, &mut open1);
+                self.sidebar_open[1] = open1;
+                if open1 {
                 for (name, n) in &cats {
                     let sel = self.filters.cat.as_deref() == Some(name.as_str());
                     let resp = self.filter_row(ui, "category", name, Some(*n), sel, 0.0, 255.0);
@@ -91,6 +98,7 @@ impl TorrentioApp {
                     let hashes: Vec<String> = self.selected.iter().cloned().collect();
                     self.dialogs.new_category = Some((hashes, String::new()));
                 }
+                }
 
                 ui.add_space(8.0);
                 // ---------- etiquetas
@@ -104,7 +112,10 @@ impl TorrentioApp {
                     }
                 }
                 tags.sort_by(|a, b| a.0.cmp(&b.0));
-                section_header(ui, &p, "Etiquetas", self.cfg.ui.font_size - 2.0);
+                let mut open2 = self.sidebar_open[2];
+                section_header(ui, &p, "Etiquetas", self.cfg.ui.font_size - 2.0, &mut open2);
+                self.sidebar_open[2] = open2;
+                if open2 {
                 if tags.is_empty() {
                     ui.label(
                         RichText::new("Sin etiquetas")
@@ -118,6 +129,7 @@ impl TorrentioApp {
                     if resp.clicked() {
                         self.filters.tag = if sel { None } else { Some(name.clone()) };
                     }
+                }
                 }
 
                 ui.add_space(8.0);
@@ -134,7 +146,10 @@ impl TorrentioApp {
                     }
                 }
                 trks.sort_by(|a, b| b.1.cmp(&a.1));
-                section_header(ui, &p, "Trackers", self.cfg.ui.font_size - 2.0);
+                let mut open3 = self.sidebar_open[3];
+                section_header(ui, &p, "Trackers", self.cfg.ui.font_size - 2.0, &mut open3);
+                self.sidebar_open[3] = open3;
+                if open3 {
                 let dht_sel = self.filters.trk.as_deref() == Some("** [DHT] **");
                 if self
                     .filter_row(ui, "dht", "DHT / PeX", Some(torrents.len()), dht_sel, 0.0, 255.0)
@@ -160,6 +175,7 @@ impl TorrentioApp {
                     if resp.clicked() {
                         self.filters.trk = if sel { None } else { Some(host.clone()) };
                     }
+                }
                 }
 
                 ui.add_space(12.0);
@@ -258,14 +274,39 @@ impl TorrentioApp {
     }
 }
 
-fn section_header(ui: &mut Ui, p: &Palette, text: &str, size: f32) {
+/// Cabecera de sección plegable: se pulsa para desplegar o contraer.
+fn section_header(ui: &mut Ui, p: &Palette, text: &str, size: f32, open: &mut bool) {
     ui.add_space(4.0);
-    ui.label(
-        RichText::new(text.to_uppercase())
-            .size((size - 1.0).max(9.0))
-            .color(p.muted)
-            .strong(),
+    let w = ui.available_width();
+    let h = 20.0;
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, h), Sense::click());
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let painter = ui.painter_at(rect);
+    if resp.hovered() {
+        painter.rect_filled(rect, CornerRadius::same(4), p.hover);
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let f_chev = FontId::new((size - 1.0).max(9.0), FontFamily::Proportional);
+    let f_text = FontId::new((size - 1.0).max(9.0), FontFamily::Name("bold".into()));
+    painter.text(
+        egui::pos2(rect.left() + 4.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        if *open { "▾" } else { "▸" },
+        f_chev,
+        if resp.hovered() { p.text } else { p.muted },
     );
+    painter.text(
+        egui::pos2(rect.left() + 18.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        text.to_uppercase(),
+        f_text,
+        if resp.hovered() { p.text } else { p.muted },
+    );
+    if resp.clicked() {
+        *open = !*open;
+    }
     ui.add_space(2.0);
 }
 

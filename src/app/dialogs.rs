@@ -4,7 +4,6 @@ use super::*;
 use egui::{Align2, FontFamily, FontId, Rect};
 use egui::{Color32, CornerRadius, RichText, Stroke};
 
-#[derive(Default)]
 pub struct Dialogs {
     pub delete: Option<Vec<String>>,
     pub delete_files: bool,
@@ -15,6 +14,24 @@ pub struct Dialogs {
     pub limits: Option<(i64, i64)>,
     pub share_limits: Option<(Vec<String>, f64, i64)>,
     pub rename: Option<(String, String)>,
+}
+
+impl Default for Dialogs {
+    fn default() -> Self {
+        Self {
+            delete: None,
+            // Por defecto se marcan también los archivos: es lo que se espera al
+            // borrar un torrent desde un cliente, y evita dejar datos huérfanos.
+            delete_files: true,
+            location: None,
+            speed_limit: None,
+            new_category: None,
+            add_tag: None,
+            limits: None,
+            share_limits: None,
+            rename: None,
+        }
+    }
 }
 
 impl TorrentioApp {
@@ -622,16 +639,30 @@ impl TorrentioApp {
 
     fn settings_dialog(&mut self, ctx: &egui::Context) {
         if !self.settings.open {
+            self.settings.was_open = false;
             return;
+        }
+        // Al abrirse por primera vez se coloca en el centro de la ventana; a
+        // partir de ahí el usuario puede arrastrarla a su gusto.
+        if !self.settings.was_open {
+            self.settings.was_open = true;
+            self.settings.center_pending = true;
         }
         let p = self.pal;
         let mut open = true;
-        egui::Window::new(RichText::new("Ajustes").strong())
+        let mut win = egui::Window::new(RichText::new("Ajustes").strong())
             .open(&mut open)
             .resizable(true)
             .default_width(620.0)
             .min_width(520.0)
-            .frame(self.window_frame())
+            .frame(self.window_frame());
+        if self.settings.center_pending {
+            let screen = ctx.content_rect();
+            let est = egui::vec2(640.0_f32.min(screen.width() - 20.0), 560.0_f32.min(screen.height() - 20.0));
+            win = win.current_pos(screen.center() - est / 2.0);
+            self.settings.center_pending = false;
+        }
+        win
             .show(ctx, |ui| {
                 ui.set_style(self.ui_style());
                 ui.horizontal(|ui| {
@@ -1396,6 +1427,7 @@ impl TorrentioApp {
         let mut open = true;
         egui::Window::new(RichText::new("Eliminar torrent").strong())
             .open(&mut open)
+            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
             .resizable(false)
             .collapsible(false)
             .frame(self.window_frame())
@@ -1424,7 +1456,7 @@ impl TorrentioApp {
                         });
                         self.selected.clear();
                         self.dialogs.delete = None;
-                        self.dialogs.delete_files = false;
+                        self.dialogs.delete_files = true;
                     }
                     if ui.button("Cancelar").clicked() {
                         self.dialogs.delete = None;

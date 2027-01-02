@@ -500,3 +500,183 @@ fn pestana_apariencia_con_estilos_y_vista_previa_se_dibuja() {
         out.drop_without_applying_deltas();
     }
 }
+
+#[test]
+fn caja_de_seleccion_selecciona_las_filas_que_cubre() {
+    use egui::{Event, Modifiers, PointerButton, pos2};
+
+    let ctx = Context::default();
+    let mut a = app(&ctx);
+    let mut raw = RawInput::default();
+    raw.screen_rect = Some(Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1280.0, 820.0)));
+    for _ in 0..2 {
+        let out = ctx.run_ui(raw.clone(), |ui| a.draw(ui));
+        out.drop_without_applying_deltas();
+    }
+    let list = a.__test_list_rect();
+    assert!(list.width() > 200.0, "el listado no ocupa ancho: {list:?}");
+
+    // Arrastrar desde la parte alta del listado hacia abajo.
+    let start = pos2(list.center().x, list.top() + 20.0);
+    let end = pos2(list.center().x, list.top() + 120.0);
+
+    let mut ev_press = raw.clone();
+    ev_press.events.push(Event::PointerMoved(start));
+    ev_press.events.push(Event::PointerButton {
+        pos: start,
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    });
+    let out = ctx.run_ui(ev_press, |ui| a.draw(ui));
+    out.drop_without_applying_deltas();
+
+    let mut ev_move = raw.clone();
+    ev_move.events.push(Event::PointerMoved(end));
+    let out = ctx.run_ui(ev_move, |ui| a.draw(ui));
+    out.drop_without_applying_deltas();
+
+    let mut ev_up = raw.clone();
+    ev_up.events.push(Event::PointerMoved(end));
+    ev_up.events.push(Event::PointerButton {
+        pos: end,
+        button: PointerButton::Primary,
+        pressed: false,
+        modifiers: Modifiers::NONE,
+    });
+    let out = ctx.run_ui(ev_up, |ui| a.draw(ui));
+    out.drop_without_applying_deltas();
+
+    let sel = a.__test_selected();
+    assert!(
+        sel.len() >= 2,
+        "la caja debería haber seleccionado varias filas, seleccionó {sel:?}"
+    );
+
+    // Con Ctrl se puede quitar uno de los seleccionados.
+    let first = sel[0].clone();
+    let mut ev_ctrl = raw.clone();
+    ev_ctrl.events.push(Event::PointerMoved(start));
+    ev_ctrl.events.push(Event::PointerButton {
+        pos: start,
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers { command: true, ctrl: true, ..Modifiers::NONE },
+    });
+    ev_ctrl.events.push(Event::PointerButton {
+        pos: start,
+        button: PointerButton::Primary,
+        pressed: false,
+        modifiers: Modifiers { command: true, ctrl: true, ..Modifiers::NONE },
+    });
+    let out = ctx.run_ui(ev_ctrl, |ui| a.draw(ui));
+    out.drop_without_applying_deltas();
+    let sel2 = a.__test_selected();
+    assert!(
+        sel2.len() < sel.len() || !sel2.contains(&first),
+        "Ctrl+clic debería quitar un elemento de la selección ({sel:?} → {sel2:?})"
+    );
+
+    // Un clic en zona vacía anula la selección.
+    a.__test_set_snapshot(snapshot(), Conn::Online);
+    a.__test_select(&["aaaa", "bbbb"]);
+    for _ in 0..2 {
+        let out = ctx.run_ui(raw.clone(), |ui| a.draw(ui));
+        out.drop_without_applying_deltas();
+    }
+    let empty = pos2(list.center().x, list.bottom() - 20.0);
+    let mut ev_empty = raw.clone();
+    ev_empty.events.push(Event::PointerMoved(empty));
+    ev_empty.events.push(Event::PointerButton {
+        pos: empty,
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    });
+    let out = ctx.run_ui(ev_empty, |ui| a.draw(ui));
+    out.drop_without_applying_deltas();
+    let mut ev_empty_up = raw.clone();
+    ev_empty_up.events.push(Event::PointerMoved(empty));
+    ev_empty_up.events.push(Event::PointerButton {
+        pos: empty,
+        button: PointerButton::Primary,
+        pressed: false,
+        modifiers: Modifiers::NONE,
+    });
+    let out = ctx.run_ui(ev_empty_up, |ui| a.draw(ui));
+    out.drop_without_applying_deltas();
+    assert!(
+        a.__test_selected().is_empty(),
+        "el clic fuera de las filas debería anular la selección: {:?}",
+        a.__test_selected()
+    );
+}
+
+#[test]
+fn borrado_marca_los_archivos_por_defecto_y_la_ventana_sale() {
+    let ctx = Context::default();
+    let mut a = app(&ctx);
+    frame(&ctx, &mut a);
+    assert!(a.__test_delete_files(), "«eliminar archivos» debe venir marcado");
+    a.__test_open_delete(&["aaaa", "bbbb"]);
+    let mut raw = RawInput::default();
+    raw.screen_rect = Some(Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1280.0, 820.0)));
+    for _ in 0..2 {
+        let out = ctx.run_ui(raw.clone(), |ui| a.draw(ui));
+        assert!(out.shapes.len() > 100);
+        out.drop_without_applying_deltas();
+    }
+}
+
+#[test]
+fn secciones_de_la_barra_lateral_son_plegables() {
+    use egui::{Event, Modifiers, PointerButton, pos2};
+
+    let ctx = Context::default();
+    let mut a = app(&ctx);
+    assert_eq!(a.__test_sidebar_open(), [true; 4], "por defecto, desplegadas");
+    let mut raw = RawInput::default();
+    raw.screen_rect = Some(Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1280.0, 820.0)));
+    for _ in 0..2 {
+        let out = ctx.run_ui(raw.clone(), |ui| a.draw(ui));
+        out.drop_without_applying_deltas();
+    }
+
+    // Buscar la cabecera «ESTADO» en la barra lateral y pulsarla.
+    let mut toggled = false;
+    'buscar: for y in (60..360).step_by(4) {
+        let pos = pos2(110.0, y as f32);
+        let mut mov = raw.clone();
+        mov.events.push(Event::PointerMoved(pos));
+        let out = ctx.run_ui(mov, |ui| a.draw(ui));
+        out.drop_without_applying_deltas();
+        let mut down = raw.clone();
+        down.events.push(Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        });
+        let out = ctx.run_ui(down, |ui| a.draw(ui));
+        out.drop_without_applying_deltas();
+        let mut up = raw.clone();
+        up.events.push(Event::PointerMoved(pos));
+        up.events.push(Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        });
+        let out = ctx.run_ui(up, |ui| a.draw(ui));
+        out.drop_without_applying_deltas();
+        if a.__test_sidebar_open().iter().any(|o| !*o) {
+            toggled = true;
+            break 'buscar;
+        }
+    }
+    assert!(toggled, "pulsar una cabecera de la barra lateral no la pliega");
+    // Y con la sección plegada la ventana se sigue dibujando.
+    let out = ctx.run_ui(raw.clone(), |ui| a.draw(ui));
+    assert!(out.shapes.len() > 100);
+    out.drop_without_applying_deltas();
+}

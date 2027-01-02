@@ -468,6 +468,10 @@ impl EditInstance {
 
 pub struct SettingsState {
     pub open: bool,
+    /// La ventana ya estaba abierta en el frame anterior (para centrarla al abrir).
+    pub was_open: bool,
+    /// Hay que centrarla en este frame.
+    pub center_pending: bool,
     pub tab: usize,
     pub editing: Option<EditInstance>,
     pub diag: Arc<Mutex<Option<Vec<crate::api::DiagStep>>>>,
@@ -478,6 +482,8 @@ impl Default for SettingsState {
     fn default() -> Self {
         Self {
             open: false,
+            was_open: false,
+            center_pending: false,
             tab: 0,
             editing: None,
             diag: Arc::new(Mutex::new(None)),
@@ -545,6 +551,12 @@ pub struct TorrentioApp {
     /// cabecera acompañe a las columnas al desplazarse).
     pub(crate) table_scroll_x: f32,
     pub(crate) dragging_col: Option<Col>,
+    /// Caja de selección en curso: (inicio, posición actual) en coordenadas de pantalla.
+    pub(crate) band: Option<(egui::Pos2, egui::Pos2)>,
+    /// Rectángulo visible del listado en el frame anterior (para saber dónde empieza la caja).
+    pub(crate) list_rect: egui::Rect,
+    /// Secciones de la barra lateral desplegadas: estados, categorías, etiquetas, trackers.
+    pub(crate) sidebar_open: [bool; 4],
     pub(crate) tab: TopTab,
 }
 
@@ -646,6 +658,9 @@ impl TorrentioApp {
             view_locked: false,
             table_scroll_x: 0.0,
             dragging_col: None,
+            band: None,
+            list_rect: egui::Rect::NOTHING,
+            sidebar_open: [true; 4],
             tab: TopTab::Transfers,
         };
 
@@ -1796,6 +1811,42 @@ impl TorrentioApp {
         self.cfg.ui.speed_bar_style = speed;
         self.cfg.ui.graph_style = graph;
         self.apply_ui();
+    }
+
+    /// Rectángulo visible del listado (solo para pruebas).
+    #[doc(hidden)]
+    pub fn __test_list_rect(&self) -> egui::Rect {
+        self.list_rect
+    }
+
+    /// Caja de selección en curso (solo para pruebas).
+    #[doc(hidden)]
+    pub fn __test_band(&self) -> Option<(egui::Pos2, egui::Pos2)> {
+        self.band
+    }
+
+    /// Hashes seleccionados (solo para pruebas).
+    #[doc(hidden)]
+    pub fn __test_selected(&self) -> Vec<String> {
+        self.selected.iter().cloned().collect()
+    }
+
+    /// ¿Está marcado «eliminar también los archivos» al abrir el borrado?
+    #[doc(hidden)]
+    pub fn __test_delete_files(&self) -> bool {
+        self.dialogs.delete_files
+    }
+
+    /// Abre el diálogo de borrado como si se pulsara «Eliminar» (solo para pruebas).
+    #[doc(hidden)]
+    pub fn __test_open_delete(&mut self, hashes: &[&str]) {
+        self.dialogs.delete = Some(hashes.iter().map(|h| h.to_string()).collect());
+    }
+
+    /// Estado de las secciones de la barra lateral (solo para pruebas).
+    #[doc(hidden)]
+    pub fn __test_sidebar_open(&self) -> [bool; 4] {
+        self.sidebar_open
     }
 
     /// Nombres de las columnas visibles (solo para pruebas).

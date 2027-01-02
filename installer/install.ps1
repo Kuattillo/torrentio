@@ -57,7 +57,7 @@ $reg = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Torrentio"
 New-Item -Path $reg -Force | Out-Null
 $sizeKb = [math]::Round((Get-Item $exe).Length / 1KB)
 Set-ItemProperty -Path $reg -Name "DisplayName" -Value $appName
-Set-ItemProperty -Path $reg -Name "DisplayVersion" -Value "0.7.2"
+Set-ItemProperty -Path $reg -Name "DisplayVersion" -Value "0.8.0"
 Set-ItemProperty -Path $reg -Name "Publisher" -Value "Carlos"
 Set-ItemProperty -Path $reg -Name "DisplayIcon" -Value $exe
 Set-ItemProperty -Path $reg -Name "InstallLocation" -Value $destDir

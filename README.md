@@ -1,4 +1,4 @@
-# Torrentio · v0.7.2
+# Torrentio · v0.8.0
 
 Cliente de escritorio para la WebUI de **qBittorrent**, escrito en Rust con egui.
 Un solo `.exe` de Windows, sin WebView2 ni navegador incrustado.
@@ -36,6 +36,11 @@ Un solo `.exe` de Windows, sin WebView2 ni navegador incrustado.
 - **Columnas autoajustables**: reparten el ancho al redimensionar la ventana
   (Nombre siempre la más ancha, sin barra horizontal). Se puede desactivar en
   Ajustes → Apariencia o arrastrando un separador.
+- **Caja de selección**: arrastra con el ratón sobre la lista y quedan
+  seleccionados los torrents que cubre; Ctrl+clic quita (o añade) uno, y un clic
+  en una zona vacía anula la selección.
+- **Barra lateral plegable**: las secciones (Estados, Categorías, Etiquetas,
+  Trackers) se despliegan y se pliegan pulsando su cabecera.
 - **Estilos visuales** elegibles en Ajustes → Apariencia, con vista previa:
   iconos (colorido, monocromo, neón, pastel), barra de progreso (relieve, plano,
   bloques, rayado, neón, fina), minibarra de velocidad en Bajada/Subida
